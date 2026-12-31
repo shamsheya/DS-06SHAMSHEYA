@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 
 import pytest
 import streamlit as st
@@ -10,8 +12,9 @@ def feature(js, psi, breach, **pvalue):
     return {"js_divergence": js, "psi": psi, "breach": breach, **pvalue}
 
 
-@pytest.fixture
-def app(tmp_path, monkeypatch):
+# Both files must work as the Streamlit Cloud main file.
+@pytest.fixture(params=["streamlit_app.py", "src/dashboard.py"])
+def app(request, tmp_path, monkeypatch):
     with open("config.yaml", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     cfg["data"]["baseline_path"] = str(tmp_path / "data" / "train.csv")
@@ -26,7 +29,7 @@ def app(tmp_path, monkeypatch):
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     monkeypatch.setenv("DRIFTSENSE_CONFIG", str(path))
     st.cache_resource.clear()
-    return AppTest.from_file("../streamlit_app.py", default_timeout=30)
+    return AppTest.from_file(f"../{request.param}", default_timeout=30)
 
 
 def test_first_visit_has_no_results(app):
@@ -53,3 +56,10 @@ def test_results_are_displayed(app, tmp_path):
     assert app.selectbox[0].value == 2
     app.radio[0].set_value("PSI").run()
     assert not app.exception
+
+
+@pytest.mark.parametrize("args", [["src/dashboard.py"], ["-m", "src.dashboard"]])
+def test_flask_dashboard_starts_as_script_or_module(args):
+    result = subprocess.run([sys.executable, *args, "--help"], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert "DriftSense local dashboard" in result.stdout

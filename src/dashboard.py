@@ -6,6 +6,7 @@ plus buttons that launch the same CLI commands as subprocesses. No ML logic live
 import argparse
 import json
 import os
+import runpy
 import subprocess
 import sys
 import threading
@@ -13,10 +14,27 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List
 
-import pandas as pd
-from flask import Flask, abort, jsonify, render_template, request, send_from_directory
+if __name__ == "__main__" and not __package__:
+    # Launched by file path rather than as src.dashboard, so relative imports cannot resolve.
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
 
-from .utils import ensure_dir, load_config
+    _root = Path(__file__).resolve().parent.parent
+    if str(_root) not in sys.path:
+        sys.path.insert(0, str(_root))
+    if get_script_run_ctx(suppress_warning=True) is not None:
+        # "streamlit run src/dashboard.py": this file is the Flask server, so show the Streamlit app.
+        import streamlit as st
+
+        runpy.run_path(str(_root / "streamlit_app.py"), run_name="__main__")
+        st.stop()
+    # "python src/dashboard.py": re-run as a package module.
+    runpy.run_module("src.dashboard", run_name="__main__", alter_sys=True)
+    sys.exit()
+
+import pandas as pd  # noqa: E402
+from flask import Flask, abort, jsonify, render_template, request, send_from_directory  # noqa: E402
+
+from .utils import ensure_dir, load_config  # noqa: E402
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
