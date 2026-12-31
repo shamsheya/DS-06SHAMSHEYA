@@ -191,6 +191,12 @@ If script execution is blocked, prefix with `powershell -ExecutionPolicy Bypass 
 `python -m src.dashboard --port 8501` serves a local-only page that shows the monitor's real
 outputs (`outputs/metrics.json`, `models/registry.csv`, charts, log) and can launch the CLI pipeline.
 
+### Streamlit
+
+`streamlit run streamlit_app.py` runs the same pipeline from a Streamlit page. On Streamlit
+Community Cloud, use `streamlit_app.py` as the main file and Python 3.11. Storage there is
+temporary, so run the full pipeline again after a restart.
+
 ---
 
 ## Configuration
