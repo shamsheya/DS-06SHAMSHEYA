@@ -29,19 +29,21 @@ class ConceptDriftDetector:
             if DDM is None:
                 logger.warning("DDM not available in this River version. Falling back to PageHinkley.")
                 self.detector_name = "pagehinkley"
-                self.detector = PageHinkley(delta=ph_delta, lambda_=ph_lambda, alpha=ph_alpha)
+                self.detector = PageHinkley(delta=ph_delta, threshold=ph_lambda, alpha=ph_alpha)
             else:
-                self.detector = DDM(warning_level=ddm_warning_level, out_control_level=ddm_out_control_level)
+                self.detector = DDM(warning_threshold=ddm_warning_level, drift_threshold=ddm_out_control_level)
                 self._warning_supported = True
         elif name == "pagehinkley":
-            self.detector = PageHinkley(delta=ph_delta, lambda_=ph_lambda, alpha=ph_alpha)
+            self.detector = PageHinkley(delta=ph_delta, threshold=ph_lambda, alpha=ph_alpha)
         elif name == "kswin":
             self.detector = KSWIN(alpha=kswin_alpha, window_size=kswin_window_size, stat_size=kswin_stat_size)
         else:
             raise ValueError(f"Unsupported detector: {detector}")
 
     def update(self, error: int) -> Dict:
-        change = self.detector.update(int(error))
-        in_drift = bool(change) or bool(getattr(self.detector, "change_detected", False))
+        # river's update() returns the detector itself (always truthy), so the
+        # result must be read from the drift_detected property instead.
+        self.detector.update(int(error))
+        in_drift = bool(self.detector.drift_detected)
         in_warning = bool(getattr(self.detector, "warning_detected", False)) if self._warning_supported else False
         return {"change_detected": in_drift, "warning_detected": in_warning}

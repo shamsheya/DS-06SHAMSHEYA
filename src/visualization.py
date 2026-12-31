@@ -1,4 +1,6 @@
 import os
+import matplotlib
+matplotlib.use("Agg")  # render to files only; no GUI backend needed
 import matplotlib.pyplot as plt
 
 def plot_metric_over_time(values, threshold=None, title="metric over time", out_path=None, ylabel="value", xlabel="window"):

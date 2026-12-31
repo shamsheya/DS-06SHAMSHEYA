@@ -19,7 +19,8 @@ def send_slack(webhook_url: str, text: str):
 
 def send_email(smtp_host: str, smtp_port: int, username: str, password: str, from_addr: str, to_addrs: List[str], subject: str, body: str):
     try:
-        if not smtp_host or not username or not password or not to_addrs:
+        to_addrs = [a for a in to_addrs if a]
+        if not smtp_host or not username or not password or password == "REDACTED" or not to_addrs:
             logger.info(f"[ALERT:dry-run] {subject} -> {to_addrs}: {body}")
             return
         msg = MIMEText(body, "plain", "utf-8")
@@ -43,7 +44,7 @@ def alert(cfg: Dict, subject: str, body: str):
     if email_cfg.get("enabled"):
         send_email(
             email_cfg.get("smtp_host",""),
-            int(email_cfg.get("smtp_port",587) or 587),
+            int(email_cfg.get("smtp_port") or 587),
             email_cfg.get("username",""),
             email_cfg.get("password",""),
             email_cfg.get("from_addr",""),

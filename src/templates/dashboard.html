@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DriftSense dashboard</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--page:#f6f6f5;--surface:#fff;--ink:#191919;--ink2:#666;--line:#e4e4e2;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--warn:#fbb315;--crit:#dc3c3d;--good:#0aac23}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#111;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--line:#303030;--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+main,header>div{max-width:1200px;margin:auto;padding:16px 20px}
+header{background:var(--surface);border-bottom:1px solid var(--line)}
+header>div{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 4px}
+.sub{color:var(--ink2);font-size:13px;margin:0}
+.grow{flex:1 1 240px}
+button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button.primary{background:#1b64be;border-color:#1b64be;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+#status{border-left:3px solid var(--s1);background:var(--surface);padding:10px 14px;margin-bottom:16px}
+#status.bad{border-color:var(--crit)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card,.tile{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;min-width:0}
+.card{margin-bottom:16px}
+.tile b{display:block;font-size:26px;line-height:1.25;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2);min-height:22px;margin-top:6px}
+.key{display:inline-block;width:16px;height:2px;margin-right:6px;vertical-align:middle}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{fill:var(--ink2);font-size:11px}
+.scroll{overflow:auto;max-height:380px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--surface);color:var(--ink2);font-weight:500;font-size:13px}
+tr.sel td{background:color-mix(in srgb,var(--s1) 12%,var(--surface))}
+td button{padding:1px 8px}
+.flag::before{content:"▲ ";color:var(--warn)}.flag.c::before{content:"◆ ";color:var(--crit)}
+pre{margin:8px 0 0;max-height:300px;overflow:auto;font:12px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;margin-top:12px}
+.imgs img{width:100%;background:#fff;border-radius:4px}
+#tip{position:fixed;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px #0003;display:none;z-index:9}
+</style>
+</head>
+<body>
+<header><div>
+  <div class="grow"><h1>DriftSense</h1><p class="sub" id="cfg"></p></div>
+  <button class="primary" id="run-pipeline">Run full pipeline</button>
+  <button id="run-monitor">Run monitor only</button>
+</div></header>
+<main>
+  <div id="status" role="status"></div>
+  <div class="tiles" id="tiles"></div>
+  <div class="two">
+    <section class="card">
+      <div class="row"><h2>Feature drift by window</h2>
+        <div><button data-m="js_divergence" aria-pressed="true">JS divergence</button> <button data-m="psi" aria-pressed="false">PSI</button></div></div>
+      <p class="sub">Distance of each window from the current baseline</p>
+      <div class="legend" id="leg"></div><div id="c1"></div>
+    </section>
+    <section class="card">
+      <div class="row" style="min-height:39px"><h2>Model error rate by window</h2></div>
+      <p class="sub">Share of wrong predictions before any retraining on that window</p>
+      <div class="legend"><span class="flag c">Concept drift detected</span></div><div id="c2"></div>
+    </section>
+  </div>
+  <div class="two">
+    <section class="card"><h2>Windows</h2><p class="sub">Open a window to see its statistical tests</p><div class="scroll"><table id="wins"></table></div></section>
+    <section class="card"><h2 id="dt">Statistical tests</h2><p class="sub" id="dsub"></p><div class="scroll"><table id="det"></table></div></section>
+  </div>
+  <section class="card"><h2>Model registry</h2><p class="sub">Every saved version, newest first</p><div class="scroll"><table id="reg"></table></div></section>
+  <section class="card"><details><summary>Chart files written by the monitor</summary><div class="imgs" id="imgs"></div></details></section>
+  <section class="card"><details><summary>Run log</summary><pre id="log"></pre></details></section>
+</main>
+<div id="tip"></div>
+<script>
+const $=id=>document.getElementById(id), COL=['--s1','--s2','--s3','--s4'];
+let S=null, metric='js_divergence', sel=null, last='';
+const el=(t,txt,cls)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e};
+const sv=(t,a)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const f=(v,d=3)=>v==null?'–':v!==0&&Math.abs(v)<10**-d?v.toExponential(1):v.toFixed(d);
+const pct=v=>v==null?'–':(v*100).toFixed(1)+'%';
+function table(id,heads,rows){const t=$(id),h=el('thead'),b=el('tbody'),r=el('tr');heads.forEach(x=>r.append(el('th',x)));h.append(r);
+  rows.forEach(cells=>{const tr=el('tr');if(cells.sel)tr.className='sel';cells.forEach(c=>{const td=el('td');td.append(c instanceof Node?c:String(c??'–'));tr.append(td)});b.append(tr)});t.replaceChildren(h,b)}
+function niceMax(v){const p=10**Math.floor(Math.log10(v||1));return [1,2,2.5,5,10].map(k=>k*p).find(x=>x>=v*1.02)||10*p}
+function chart(host,series,n,{threshold,fmt,marks=[]}){
+  const W=520,H=230,L=44,R=12,T=16,B=30,vals=series.flatMap(s=>s.v).filter(v=>v!=null);
+  if(!vals.length){host.replaceChildren(el('p','No results yet. Run the full pipeline to fill this chart.','sub'));return}
+  const max=niceMax(Math.max(...vals,threshold||0)),x=i=>L+(n<2?0:i*(W-L-R)/(n-1)),y=v=>H-B-v/max*(H-T-B);
+  const s=sv('svg',{viewBox:`0 0 ${W} ${H}`,role:'img','aria-label':'Line chart by window; values are in the tables below'});
+  for(let k=0;k<=4;k++){const v=max*k/4;s.append(sv('line',{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:'var(--line)'}));const t=sv('text',{x:L-6,y:y(v)+4,'text-anchor':'end'});t.textContent=fmt(v);s.append(t)}
+  for(let i=0;i<n;i++)if(i===0||(i+1)%5===0){const t=sv('text',{x:x(i),y:H-10,'text-anchor':'middle'});t.textContent=i+1;s.append(t)}
+  if(threshold!=null){s.append(sv('line',{x1:L,x2:W-R,y1:y(threshold),y2:y(threshold),stroke:'var(--ink2)','stroke-width':1.5,'stroke-dasharray':'6 4'}));const t=sv('text',{x:L+4,y:y(threshold)-5});t.textContent='Threshold '+threshold;s.append(t)}
+  series.forEach(q=>{let d='',pen=false;q.v.forEach((v,i)=>{if(v==null){pen=false;return}d+=(pen?'L':'M')+x(i)+' '+y(v);pen=true});s.append(sv('path',{d,fill:'none',stroke:`var(${q.c})`,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}))});
+  marks.forEach(i=>{const X=x(i),Y=y(series[0].v[i]);s.append(sv('path',{d:`M${X} ${Y-6}L${X+6} ${Y}L${X} ${Y+6}L${X-6} ${Y}Z`,fill:'var(--crit)',stroke:'var(--surface)','stroke-width':2}))});
+  const hair=sv('line',{y1:T,y2:H-B,stroke:'var(--ink2)',visibility:'hidden'});s.append(hair);
+  s.onpointermove=e=>{const r=s.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,len=series[0].v.length,i=Math.max(0,Math.min(len-1,Math.round((px-L)/((W-L-R)/Math.max(1,n-1)))));
+    hair.setAttribute('x1',x(i));hair.setAttribute('x2',x(i));hair.setAttribute('visibility','visible');
+    const tip=$('tip');tip.replaceChildren(el('div','Window '+(i+1),'sub'));series.forEach(q=>{const d=el('div'),k=el('span',null,'key');k.style.background=`var(${q.c})`;d.append(k,el('strong',fmt(q.v[i])),' '+q.n);tip.append(d)});
+    if(marks.includes(i))tip.append(el('div','Concept drift detected','flag c'));
+    tip.style.display='block';tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+'px';tip.style.top=Math.min(e.clientY+14,innerHeight-tip.offsetHeight-8)+'px'};
+  s.onpointerleave=()=>{hair.setAttribute('visibility','hidden');$('tip').style.display='none'};
+  host.replaceChildren(s)}
+function draw(){
+  const m=S.metrics,w=m.windows||[],n=m.total_windows||w.length,c=S.config,latest=S.registry.at(-1),feats=w.length?Object.keys(w[0].features):[];
+  $('cfg').textContent=`Detector ${m.detector||c.detector} · breach rule ${c.aggregate_rule} · retrain on ${c.retrain_on.replace('_',' ')} (${c.strategy}) · Slack ${c.slack?'on':'off'}, email ${c.email?'on':'off'}`;
+  const tiles=[['Windows processed',`${w.length} / ${n}`],['Data drift windows',w.filter(x=>x.data_drift).length],['Concept drift windows',w.filter(x=>x.concept_drift).length],['Automatic retrains',w.filter(x=>x.model_version!=null).length],['Latest model',latest?`v${latest.version}`:'–',latest?`AUC ${f(latest.auc)} on held-out data`:'']];
+  $('tiles').replaceChildren(...tiles.map(([a,b,d])=>{const t=el('div',null,'tile');t.append(el('span',a,'sub'),el('b',b));if(d)t.append(el('span',d,'sub'));return t}));
+  const ser=feats.map((k,i)=>({n:k,c:COL[i%4],v:w.map(x=>x.features[k][metric])}));
+  $('leg').replaceChildren(...ser.map(q=>{const e=el('span'),k=el('span',null,'key');k.style.background=`var(${q.c})`;e.append(k,q.n);return e}));
+  const th=m.thresholds||{};
+  chart($('c1'),ser,n,{threshold:metric==='psi'?th.psi_gt:th.js_divergence_gt,fmt:v=>f(v)});
+  chart($('c2'),[{n:'error rate',c:'--s1',v:w.map(x=>x.error_rate)}],n,{fmt:pct,marks:w.flatMap((x,i)=>x.concept_drift&&x.error_rate!=null?[i]:[])});
+  if(!w.some(x=>x.window===sel))sel=(w.find(x=>x.data_drift)||w[0]||{}).window??null;
+  table('wins',['Window','Data drift','Concept drift','Error rate','New model'],w.map(x=>{const b=el('button',x.window);b.setAttribute('aria-label','Show tests for window '+x.window);b.onclick=()=>{sel=x.window;draw();document.querySelector('#wins tr.sel button').focus({preventScroll:true})};
+    const r=[b,x.data_drift?el('span','Yes','flag'):'No',x.concept_drift?el('span','Yes','flag c'):'No',pct(x.error_rate),x.model_version!=null?'v'+x.model_version:'–'];r.sel=x.window===sel;return r}));
+  const cur=w.find(x=>x.window===sel);
+  $('dt').textContent=cur?`Statistical tests, window ${cur.window}`:'Statistical tests';
+  $('dsub').textContent=cur?`Breach if KS p < ${th.ks_pvalue_lt}, chi-square p < ${th.chi2_pvalue_lt}, JS > ${th.js_divergence_gt} or PSI > ${th.psi_gt}`:'No results yet';
+  table('det',['Feature','KS p-value','Chi-square p-value','JS','PSI','Breach'],cur?Object.entries(cur.features).map(([k,v])=>[k,f(v.ks_pvalue),f(v.chi2_pvalue),f(v.js_divergence),f(v.psi),v.breach?el('span','Yes','flag'):'No']):[]);
+  table('reg',['Version','Saved','Train rows','AUC','Accuracy','Notes'],[...S.registry].reverse().map(r=>['v'+r.version,new Date(r.timestamp*1000).toLocaleString(),r.train_rows.toLocaleString(),f(r.auc),pct(r.accuracy),r.notes||'']));
+  $('imgs').replaceChildren(...S.charts.map(n=>{const i=el('img');i.src='/charts/'+encodeURIComponent(n)+'?t='+(S.job.finished||0);i.alt=n;i.loading='lazy';return i}))}
+function status(){const j=S.job,w=S.metrics.windows||[],e=$('status');e.className=j.error?'bad':'';
+  e.textContent=j.running?`${j.step||'Starting'}…`+(j.step==='Monitoring stream'?` ${w.length} of ${S.metrics.total_windows||'?'} windows`:''):j.error?j.error:j.finished?`Finished in ${Math.round(j.finished-j.started)} s.`:w.length?'Showing results from the last run.':'No results yet. Run the full pipeline to generate data, train a model and monitor the stream.';
+  $('run-pipeline').disabled=$('run-monitor').disabled=j.running}
+async function load(){try{const r=await fetch('/api/state');if(!r.ok)throw 0;S=await r.json();status();const key=JSON.stringify([S.metrics,S.registry.length,S.charts,S.job.finished]);if(key!==last){last=key;draw()}const l=$('log');if(l.textContent!==S.log){l.textContent=S.log;l.scrollTop=l.scrollHeight}}
+  catch{$('status').className='bad';$('status').textContent='The dashboard server is not responding. Restart it, and this page will reconnect.'}
+  setTimeout(load,S&&S.job.running?1000:4000)}
+async function run(job){$('run-pipeline').disabled=$('run-monitor').disabled=true;try{await fetch('/api/run/'+job,{method:'POST',headers:{'X-DriftSense':'1'}});S.job.running=true;S.job.step=null;S.job.error=null;status()}catch{}}
+$('run-pipeline').onclick=()=>run('pipeline');$('run-monitor').onclick=()=>run('monitor');
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=b.dataset.m;document.querySelectorAll('[data-m]').forEach(x=>x.setAttribute('aria-pressed',x===b));if(S)draw()});
+load();
+</script>
+</body>
+</html>

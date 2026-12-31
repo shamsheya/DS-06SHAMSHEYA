@@ -7,3 +7,4 @@ river==0.20.1
 PyYAML==6.0.2
 joblib==1.4.2
 requests==2.32.3
+flask==3.0.3

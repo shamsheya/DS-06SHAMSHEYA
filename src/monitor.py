@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import logging
 from typing import List
-from .utils import load_config, ensure_dir, setup_logger, list_stream_files
+from .utils import load_config, ensure_dir, setup_logger, list_stream_files, write_json
 from .data_ingestion import CSVIngestion
 from .drift_detection import compute_drift_numeric, compute_drift_categorical, summarize_breaches
 from .concept_drift import ConceptDriftDetector
@@ -43,12 +43,15 @@ def monitor(config_path: str):
     data_drift_windows = []
     concept_drift_windows = []
     per_feature_history = {c: [] for c in numeric_cols + cat_cols}
+    window_results = []
     consecutive_breaches = 0
     # Stream files
     stream_files = list_stream_files(cfg["data"]["stream_dir"], cfg["data"]["stream_pattern"]) or []
     if not stream_files:
         raise FileNotFoundError(f'No stream files found under {cfg["data"]["stream_dir"]}. Did you run data_generator?')
     thresholds = cfg["drift"]["thresholds"]
+    metrics_path = cfg["output_dirs"].get("metrics_path", "outputs/metrics.json")
+    ensure_dir(os.path.dirname(metrics_path) or ".")
     aggregate_rule = cfg["drift"].get("aggregate_rule", "any")
     for i, path in enumerate(stream_files, start=1):
         df = pd.read_csv(path)
@@ -65,11 +68,13 @@ def monitor(config_path: str):
         data_drift_windows.append(int(data_drift))
         # Concept drift (if labels available and model present)
         concept_drift = False
+        error_rate = None
         if cdcfg.get("enabled", True) and model is not None and target in df.columns:
             X = df[numeric_cols + cat_cols].copy()
             y = df[target].astype(int).values
             y_pred = model.predict(X)
             errs = (y_pred != y).astype(int)
+            error_rate = float(errs.mean())
             for e in errs:
                 res = concept.update(int(e))
                 if res["change_detected"]:
@@ -79,6 +84,7 @@ def monitor(config_path: str):
         logger.info(f"Data drift: {data_drift} | Concept drift: {concept_drift}")
         # Retraining logic
         retrain_reason = None
+        new_version = None
         retrain_on = cfg["retraining"]["retrain_on"]
         trigger = ((retrain_on == "data_drift" and data_drift) or
                    (retrain_on == "concept_drift" and concept_drift) or
@@ -105,8 +111,23 @@ def monitor(config_path: str):
             )
             from joblib import load
             model = load(model_path)
+            new_version = meta["version"]
             consecutive_breaches = 0
             alert(cfg, "Auto-Retraining Triggered", f"Reason: {retrain_reason} at window {i}\nNew model: {model_path}")
+        # Per-window metrics (machine-readable; consumed by the dashboard)
+        window_results.append({
+            "window": i,
+            "file": os.path.basename(path),
+            "rows": int(len(df)),
+            "data_drift": bool(data_drift),
+            "concept_drift": bool(concept_drift),
+            "error_rate": error_rate,
+            "retrain_reason": retrain_reason,
+            "model_version": new_version,
+            "features": per_feature,
+        })
+        write_json(metrics_path, {"thresholds": thresholds, "detector": concept.detector_name,
+                                  "total_windows": len(stream_files), "windows": window_results})
         # Charts
         charts_dir = cfg["output_dirs"]["charts_dir"]
         ensure_dir(charts_dir)

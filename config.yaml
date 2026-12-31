@@ -62,3 +62,4 @@ output_dirs:
   registry_path: "models/registry.csv"
   logs_dir: "logs"
   charts_dir: "outputs/charts"
+  metrics_path: "outputs/metrics.json"

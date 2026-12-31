@@ -176,6 +176,21 @@ python -m src.cli init-model --config config.yaml
 python -m src.cli run-monitor --config config.yaml
 ```
 
+### Windows (PowerShell, no Docker)
+
+```powershell
+.\scripts\setup.ps1          # private Python 3.11 + .venv inside this folder
+.\scripts\run_demo.ps1       # generate data -> train baseline -> monitor
+.\scripts\run_dashboard.ps1  # dashboard at http://localhost:8501
+```
+
+If script execution is blocked, prefix with `powershell -ExecutionPolicy Bypass -File`.
+
+### Dashboard
+
+`python -m src.dashboard --port 8501` serves a local-only page that shows the monitor's real
+outputs (`outputs/metrics.json`, `models/registry.csv`, charts, log) and can launch the CLI pipeline.
+
 ---
 
 ## Configuration
@@ -252,6 +267,7 @@ EMAIL_TO="alerts@example.com"
 │   ├── alerting.py
 │   ├── cli.py
 │   ├── concept_drift.py
+│   ├── dashboard.py
 │   ├── data_ingestion.py
 │   ├── data_generator.py
 │   ├── drift_detection.py
@@ -331,7 +347,7 @@ EMAIL_TO="alerts@example.com"
 
 ## Roadmap
 
-* [ ] Web dashboard (FastAPI + Plotly) with live metrics
+* [x] Local web dashboard
 * [ ] Model registry integration (MLflow, SageMaker, or custom DB)
 * [ ] Advanced drift tests (MMD, EMD) & explainability hooks
 * [ ] Kafka connector & API simulation service
@@ -341,6 +357,10 @@ EMAIL_TO="alerts@example.com"
 ## Contributing
 
 Pull requests welcome! See [CONTRIBUTING.md](CONTRIBUTING.md). Please follow ruff/black/mypy and keep tests green.
+
+## Credits
+
+Based on [furk4neg3/DriftSense](https://github.com/furk4neg3/DriftSense) (MIT).
 
 ## License
 

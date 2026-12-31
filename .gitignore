@@ -17,3 +17,12 @@ data/stream_all.csv
 data/train.csv
 .vscode/
 .idea/
+
+# Local environment and secrets
+.env
+.cache/
+.python/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
